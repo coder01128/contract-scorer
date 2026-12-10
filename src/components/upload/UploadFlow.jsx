@@ -25,15 +25,15 @@ const SAMPLE_FILES = [
 
 const DISPLAY_FIELDS = [
   { key: 'vendor_name', label: 'Vendor' },
-  { key: 'service_type', label: 'Service Type' },
-  { key: 'monthly_cost', label: 'Monthly Cost', format: 'currency' },
+  { key: 'service_type', label: 'Category' },
+  { key: 'monthly_cost', label: 'Monthly cost', format: 'currency' },
   { key: 'term_months', label: 'Term', format: 'months' },
-  { key: 'auto_renewal', label: 'Auto-Renewal', format: 'bool' },
+  { key: 'auto_renewal', label: 'Auto-renewal', format: 'bool' },
   { key: 'escalator_pct', label: 'Escalator', format: 'pct' },
-  { key: 'cancellation_notice_days', label: 'Cancel Notice', format: 'days' },
-  { key: 'early_termination_fee', label: 'Termination Fee', format: 'currency' },
-  { key: 'data_exportable', label: 'Data Exportable', format: 'bool' },
-  { key: 'data_ownership', label: 'Data Ownership' },
+  { key: 'cancellation_notice_days', label: 'Cancel notice', format: 'days' },
+  { key: 'early_termination_fee', label: 'Termination fee', format: 'currency' },
+  { key: 'data_exportable', label: 'Data exportable', format: 'bool' },
+  { key: 'data_ownership', label: 'Data ownership' },
 ]
 
 function formatFieldValue(value, format) {
@@ -264,8 +264,8 @@ export default function UploadFlow({ dealership, userId, onClose, onComplete }) 
     <div className="upload-overlay" onClick={isProcessing ? undefined : onClose}>
       <div className={`upload-modal ${mode === 'demo' ? 'upload-modal--wide' : ''}`} onClick={e => e.stopPropagation()}>
         <div className="upload-modal-header">
-          <h2>{mode === 'demo' ? 'Processing Sample Contracts' : 'Upload Contract'}</h2>
-          {!isProcessing && <button className="upload-close" onClick={onClose}>&times;</button>}
+          <h2>{mode === 'demo' ? 'Processing sample contracts' : 'Upload contract'}</h2>
+          {!isProcessing && <button className="upload-close" onClick={onClose} aria-label="Close">&times;</button>}
         </div>
 
         <div className="upload-body">
@@ -278,20 +278,20 @@ export default function UploadFlow({ dealership, userId, onClose, onComplete }) 
                 onDrop={handleDrop}
                 onClick={() => fileRef.current?.click()}
               >
-                <div className="upload-dropzone-icon">&#128196;</div>
+                <svg width="28" height="28" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9.5 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5z" /><path d="M9.5 1.5V5H13M8 12V7.5M6 9.5l2-2 2 2" /></svg>
                 <h3>Drop your contract here</h3>
                 <p>or click to browse &middot; PDF files only</p>
               </div>
               <input ref={fileRef} type="file" accept=".pdf" onChange={handleFileSelect} style={{ display: 'none' }} />
-              <button className="btn demo-btn" onClick={startDemo}>
-                Run Demo &mdash; Process Sample Contracts
+              <button className="btn btn-secondary demo-btn" onClick={startDemo}>
+                Run demo: process {SAMPLE_FILES.length} sample contracts
               </button>
             </>
           )}
 
           {mode === 'single' && (step || error) && (
             <div className="upload-progress">
-              {fileName && <p style={{ fontSize: 14, fontWeight: 500, marginBottom: 16 }}>{fileName}</p>}
+              {fileName && <p className="upload-file-name">{fileName}</p>}
               {SINGLE_STEPS.map(s => {
                 const status = getSingleStepStatus(s.key)
                 return (
@@ -320,12 +320,12 @@ export default function UploadFlow({ dealership, userId, onClose, onComplete }) 
 
           <div className="upload-actions">
             {((mode === 'single' && step === 'done') || (mode === 'demo' && demoComplete)) && (
-              <button className="btn btn-primary" onClick={onComplete}>View Dashboard</button>
+              <button className="btn btn-primary" onClick={onComplete}>View dashboard</button>
             )}
             {mode === 'single' && error && (
               <>
                 <button className="btn btn-outline" onClick={onClose}>Close</button>
-                <button className="btn btn-primary" onClick={() => { setMode('idle'); setStep(null); setError(null); setFileName(null) }}>Try Again</button>
+                <button className="btn btn-primary" onClick={() => { setMode('idle'); setStep(null); setError(null); setFileName(null) }}>Try again</button>
               </>
             )}
           </div>
@@ -343,7 +343,7 @@ function DemoCard({ contract: c, index }) {
           <span className="demo-card-number">{index + 1}</span>
           <span className="demo-card-filename">{c.fileName}</span>
         </div>
-        <div className="demo-card-body-waiting">Waiting for previous contract to finish...</div>
+        <div className="demo-card-body-waiting">Waiting for the previous contract to finish…</div>
       </div>
     )
   }
@@ -375,7 +375,7 @@ function DemoCard({ contract: c, index }) {
 
         {c.extractedData && c.visibleFields > 0 && (
           <div className="demo-fields">
-            <div className="demo-fields-label">Extracted Data</div>
+            <div className="demo-fields-label">Extracted data</div>
             <div className="demo-fields-grid">
               {DISPLAY_FIELDS.slice(0, c.visibleFields).map(field => (
                 <div key={field.key} className="demo-field">
@@ -398,13 +398,13 @@ function DemoCard({ contract: c, index }) {
                   {getScoreLabel(c.scores?.score_deal)}
                 </span>
               )}
-              <span className="demo-score-tag">Deal Score</span>
+              <span className="demo-score-tag">Deal score</span>
             </div>
           </div>
         )}
       </div>
 
-      {c.error && <div className="progress-error-msg" style={{ marginTop: 12 }}>{c.error}</div>}
+      {c.error && <div className="progress-error-msg">{c.error}</div>}
     </div>
   )
 }

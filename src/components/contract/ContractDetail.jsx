@@ -1,135 +1,68 @@
 import { useState } from 'react'
-import { supabase } from '../../lib/supabase'
-import { getScoreColor, getScoreLabel } from '../../lib/scoring'
+import { getScoreBand } from '../../lib/scoring'
+import { formatCurrency, formatDate, openContractPdf, Verdict } from '../../lib/ui-utils'
 
-function ScoreGauge({ score, label, weight, size = 120 }) {
-  const strokeWidth = 8
-  const radius = (size - strokeWidth) / 2
-  const circumference = 2 * Math.PI * radius
-  const progress = (score / 100) * circumference
-  const color = getScoreColor(score)
+const SUBSCORES = [
+  { field: 'score_pricing', label: 'Pricing', weight: 40 },
+  { field: 'score_terms', label: 'Terms', weight: 30 },
+  { field: 'score_flexibility', label: 'Flexibility', weight: 30 },
+]
 
-  return (
-    <div className="score-gauge-card">
-      <div className="gauge-svg-wrap">
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke="#e2e8f0"
-            strokeWidth={strokeWidth}
-          />
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke={color}
-            strokeWidth={strokeWidth}
-            strokeDasharray={circumference}
-            strokeDashoffset={circumference - progress}
-            strokeLinecap="round"
-            transform={`rotate(-90 ${size / 2} ${size / 2})`}
-            style={{ transition: 'stroke-dashoffset 0.6s ease' }}
-          />
-          <text
-            x={size / 2}
-            y={size / 2}
-            textAnchor="middle"
-            dominantBaseline="central"
-            className="gauge-score-text"
-            fill="var(--color-text)"
-          >
-            {score}
-          </text>
-        </svg>
-      </div>
-      <span className="gauge-label">{label}</span>
-      <span className="gauge-weight">{weight}% of Deal Score</span>
-    </div>
-  )
+const STATUS_COPY = {
+  pending: { title: 'Awaiting extraction', body: 'This contract has been uploaded but not analysed yet.' },
+  extracting: { title: 'Extracting contract data', body: 'The AI is reading this contract. This usually takes under a minute.' },
+  failed: { title: 'Extraction failed', body: 'The AI could not read usable data from this contract. Try uploading it again.' },
 }
 
-function AccordionSection({ title, icon, defaultOpen, children }) {
+function AccordionSection({ title, count, defaultOpen, children }) {
   const [open, setOpen] = useState(defaultOpen)
-
   return (
-    <div className="accordion-section">
-      <button className="accordion-header" onClick={() => setOpen(o => !o)}>
-        <div className="accordion-header-left">
-          {icon && <span className="accordion-icon">{icon}</span>}
-          <h3>{title}</h3>
-        </div>
-        <svg
-          width="18" height="18" viewBox="0 0 16 16" fill="none"
-          stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-          className={`accordion-chevron ${open ? 'accordion-chevron--open' : ''}`}
-        >
+    <section className="panel accordion">
+      <button className="accordion-header" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+        <h2>{title}{count != null && <span className="count">{count}</span>}</h2>
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
+          className={`accordion-chevron${open ? ' accordion-chevron--open' : ''}`} aria-hidden="true">
           <path d="M4 6l4 4 4-4" />
         </svg>
       </button>
-      <div className={`accordion-body ${open ? 'accordion-body--open' : ''}`}>
-        <div className="accordion-body-inner">
-          <div className="accordion-content">
-            {children}
-          </div>
-        </div>
-      </div>
-    </div>
+      <div className={`accordion-body${open ? ' accordion-body--open' : ''}`}>{children}</div>
+    </section>
   )
 }
 
-function formatCurrency(val) {
-  if (val == null) return '—'
-  return '$' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+function yesNo(v) {
+  return v === true ? 'Yes' : v === false ? 'No' : '—'
 }
 
-function formatDate(iso) {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-}
+export default function ContractDetail({ contract: c, onBack }) {
+  const [pdfError, setPdfError] = useState(null)
 
-export default function ContractDetail({ contract, onBack }) {
-  const c = contract
-  const isScored = c.status === 'scored'
-
-  async function handleDownload() {
-    const { data, error } = await supabase.storage
-      .from('contracts')
-      .createSignedUrl(c.file_path, 300)
-
-    if (error) {
-      alert('Could not generate download link: ' + error.message)
-      return
-    }
-    window.open(data.signedUrl, '_blank')
+  async function handleOpenPdf() {
+    setPdfError(null)
+    const { error } = await openContractPdf(c.file_path)
+    if (error) setPdfError('Could not open the original PDF: ' + error)
   }
 
-  if (!isScored) {
-    const statusLabels = {
-      pending: 'This contract is awaiting extraction. The AI has not yet analyzed it.',
-      extracting: 'The AI is currently analyzing this contract. This may take a minute.',
-      failed: 'Extraction failed for this contract. Try re-uploading it.',
-    }
+  const back = (
+    <button className="detail-back" onClick={onBack}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
+      Back
+    </button>
+  )
+
+  if (c.status !== 'scored') {
+    const copy = STATUS_COPY[c.status] || { title: c.status, body: '' }
     return (
       <div>
-        <button className="detail-back" onClick={onBack}>&#8592; Back</button>
-        <div className="detail-section" style={{ padding: 40, textAlign: 'center' }}>
-          <div style={{ fontSize: 48, marginBottom: 16, opacity: 0.3 }}>
-            {c.status === 'failed' ? '⚠' : '📄'}
-          </div>
-          <h3 style={{ fontSize: 16, marginBottom: 8 }}>{c.file_name}</h3>
-          <p style={{ color: 'var(--color-text-secondary)', fontSize: 14 }}>
-            {statusLabels[c.status]}
-          </p>
-          {c.status === 'extracting' && (
-            <div style={{ marginTop: 16 }}>
-              <span className="spinner" />
-            </div>
-          )}
-        </div>
+        {back}
+        <section className="panel state-panel">
+          <svg width="32" height="32" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9.5 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5z" /><path d="M9.5 1.5V5H13" />
+          </svg>
+          <h2>{c.file_name}</h2>
+          <p><b>{copy.title}.</b> {copy.body}</p>
+          {c.status === 'extracting' && <span className="spinner" />}
+        </section>
       </div>
     )
   }
@@ -138,150 +71,102 @@ export default function ContractDetail({ contract, onBack }) {
   const keyClauses = Array.isArray(c.key_clauses) ? c.key_clauses : []
   const negotiationPoints = Array.isArray(c.negotiation_points) ? c.negotiation_points : []
 
+  const facts = [
+    ['Vendor', c.vendor_name || '—'],
+    ['Category', c.service_type || '—'],
+    ['Monthly cost', formatCurrency(c.monthly_cost)],
+    ['Contract term', c.term_months != null ? `${c.term_months} months` : '—'],
+    ['Auto-renewal', yesNo(c.auto_renewal)],
+    ['Price escalator', c.escalator_pct != null ? `${c.escalator_pct}% per year` : 'None'],
+    ['Cancellation notice', c.cancellation_notice_days != null ? `${c.cancellation_notice_days} days` : '—'],
+    ['Early termination fee', c.early_termination_fee != null ? formatCurrency(c.early_termination_fee) : 'None'],
+    ['Data exportable', yesNo(c.data_exportable)],
+    ['Data ownership', c.data_ownership ? c.data_ownership[0].toUpperCase() + c.data_ownership.slice(1) : '—'],
+  ]
+
   return (
     <div>
-      <button className="detail-back" onClick={onBack}>&#8592; Back</button>
+      {back}
 
-      {/* 1. Header — always visible */}
-      <div className="detail-header-row">
-        <div className="detail-title">
-          <h2>{c.vendor_name}</h2>
-          <span className="detail-meta">
-            {c.service_type} &middot; Uploaded {formatDate(c.created_at)}
-          </span>
+      <div className="detail-head">
+        <div>
+          <h1>{c.vendor_name}</h1>
+          <p className="detail-meta">
+            {[c.service_type, `uploaded ${formatDate(c.created_at)}`, c.file_name].filter(Boolean).join(' · ')}
+          </p>
+          {c.file_path && (
+            <button className="btn btn-primary" onClick={handleOpenPdf}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9.5 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5z" /><path d="M9.5 1.5V5H13" /></svg>
+              View original document
+            </button>
+          )}
         </div>
-        <div className="deal-score-large">
-          <div className="deal-score-number" style={{ color: getScoreColor(c.score_deal) }}>
-            {c.score_deal}
-          </div>
-          <div className="deal-score-label" style={{ color: getScoreColor(c.score_deal) }}>
-            {getScoreLabel(c.score_deal)}
-          </div>
-          <div className="deal-score-sublabel">Deal Score</div>
+        <div className="detail-score">
+          <div className="detail-score-num">{c.score_deal}<small>/ 100</small></div>
+          <Verdict score={c.score_deal} />
         </div>
       </div>
 
-      {/* 2. View Original Document — always visible */}
-      <button className="btn-view-doc" onClick={handleDownload}>
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M11 2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6l-4-4z" />
-          <path d="M11 2v4h4" /><line x1="6" y1="10" x2="12" y2="10" /><line x1="6" y1="14" x2="12" y2="14" />
-        </svg>
-        View Original Document
-      </button>
+      {pdfError && <div className="error-message">{pdfError}</div>}
 
-      {/* 3. Score breakdown — always visible */}
-      <div className="score-gauges">
-        <ScoreGauge score={c.score_pricing} label="Pricing" weight={40} />
-        <ScoreGauge score={c.score_terms} label="Terms" weight={30} />
-        <ScoreGauge score={c.score_flexibility} label="Flexibility" weight={30} />
-      </div>
+      <section className="panel breakdown" aria-label="Score breakdown">
+        {SUBSCORES.map(s => {
+          const score = c[s.field]
+          const band = getScoreBand(score)
+          return (
+            <div key={s.field} className="breakdown-item">
+              <div className="breakdown-label"><b>{s.label}</b><span>{s.weight}% of deal score</span></div>
+              <div className={`breakdown-num${band ? ` tone-${band.key}` : ''}`}>{score ?? '—'}</div>
+              <div className="bar-track"><i className={band ? `fill-${band.key}` : ''} style={{ width: `${score ?? 0}%` }} /></div>
+            </div>
+          )
+        })}
+      </section>
 
-      {/* 4. Key Clauses — collapsible, expanded by default */}
-      {keyClauses.length > 0 && (
-        <AccordionSection title="Key Clauses" icon="§" defaultOpen={true}>
-          <ul className="clause-list">
-            {keyClauses.map((clause, i) => (
-              <li key={i}>{clause}</li>
+      <AccordionSection title="Negotiation points" count={negotiationPoints.length} defaultOpen>
+        {negotiationPoints.length > 0 ? (
+          <ol className="negotiation-list">
+            {negotiationPoints.map((point, i) => (
+              <li key={i} className="negotiation-item">
+                <span className="negotiation-num">{i + 1}</span>
+                <span>{point}</span>
+              </li>
             ))}
+          </ol>
+        ) : (
+          <p className="no-negotiation-points">This contract scores well. No major negotiation points identified.</p>
+        )}
+      </AccordionSection>
+
+      {keyClauses.length > 0 && (
+        <AccordionSection title="Key clauses" count={keyClauses.length} defaultOpen>
+          <ul className="clause-list">
+            {keyClauses.map((clause, i) => <li key={i}>{clause}</li>)}
           </ul>
         </AccordionSection>
       )}
 
-      {/* 5. Negotiation Opportunities — collapsible, expanded by default */}
-      <AccordionSection
-        title="Negotiation Opportunities"
-        icon={negotiationPoints.length > 0 ? '⚠' : '✓'}
-        defaultOpen={true}
-      >
-        {negotiationPoints.length > 0 ? (
-          <ul className="negotiation-list">
-            {negotiationPoints.map((point, i) => (
-              <li key={i} className="negotiation-item">
-                <span className="negotiation-icon">{i + 1}</span>
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="no-negotiation-points">
-            This contract scores well — no major negotiation points identified.
-          </div>
-        )}
-      </AccordionSection>
-
-      {/* 6. Extracted Contract Data — collapsible, collapsed by default */}
-      <AccordionSection title="Extracted Contract Data" icon="📋" defaultOpen={false}>
-        <div className="extracted-grid">
-          <div className="extracted-item">
-            <div className="extracted-item-label">Vendor</div>
-            <div className="extracted-item-value">{c.vendor_name || '—'}</div>
-          </div>
-          <div className="extracted-item">
-            <div className="extracted-item-label">Service Type</div>
-            <div className="extracted-item-value">{c.service_type || '—'}</div>
-          </div>
-          <div className="extracted-item">
-            <div className="extracted-item-label">Monthly Cost</div>
-            <div className="extracted-item-value">{formatCurrency(c.monthly_cost)}</div>
-          </div>
-          <div className="extracted-item">
-            <div className="extracted-item-label">Contract Term</div>
-            <div className="extracted-item-value">
-              {c.term_months != null ? `${c.term_months} months` : '—'}
+      <AccordionSection title="Extracted contract data" defaultOpen={false}>
+        <dl className="facts">
+          {facts.map(([label, value]) => (
+            <div key={label} className="fact">
+              <dt>{label}</dt>
+              <dd>{value}</dd>
             </div>
-          </div>
-          <div className="extracted-item">
-            <div className="extracted-item-label">Auto-Renewal</div>
-            <div className="extracted-item-value">
-              {c.auto_renewal === true ? 'Yes' : c.auto_renewal === false ? 'No' : '—'}
-            </div>
-          </div>
-          <div className="extracted-item">
-            <div className="extracted-item-label">Price Escalator</div>
-            <div className="extracted-item-value">
-              {c.escalator_pct != null ? `${c.escalator_pct}% / year` : 'None'}
-            </div>
-          </div>
-          <div className="extracted-item">
-            <div className="extracted-item-label">Cancellation Notice</div>
-            <div className="extracted-item-value">
-              {c.cancellation_notice_days != null ? `${c.cancellation_notice_days} days` : '—'}
-            </div>
-          </div>
-          <div className="extracted-item">
-            <div className="extracted-item-label">Early Termination Fee</div>
-            <div className="extracted-item-value">
-              {c.early_termination_fee != null ? formatCurrency(c.early_termination_fee) : 'None'}
-            </div>
-          </div>
-          <div className="extracted-item">
-            <div className="extracted-item-label">Data Exportable</div>
-            <div className="extracted-item-value">
-              {c.data_exportable === true ? 'Yes' : c.data_exportable === false ? 'No' : '—'}
-            </div>
-          </div>
-          <div className="extracted-item">
-            <div className="extracted-item-label">Data Ownership</div>
-            <div className="extracted-item-value" style={{ textTransform: 'capitalize' }}>
-              {c.data_ownership || '—'}
-            </div>
-          </div>
-
+          ))}
           {additionalFees.length > 0 && (
-            <div className="extracted-item extracted-item--full">
-              <div className="extracted-item-label">Additional Fees</div>
-              <ul className="fee-list">
-                {additionalFees.map((fee, i) => (
-                  <li key={i}>
-                    {fee.name}
-                    <span className="fee-amount">{formatCurrency(fee.amount)}</span>
-                  </li>
-                ))}
-              </ul>
+            <div className="fact fact--full">
+              <dt>Additional fees</dt>
+              <dd>
+                <ul className="fee-list">
+                  {additionalFees.map((fee, i) => (
+                    <li key={i}>{fee.name}<span>{formatCurrency(fee.amount)}</span></li>
+                  ))}
+                </ul>
+              </dd>
             </div>
           )}
-        </div>
+        </dl>
       </AccordionSection>
     </div>
   )

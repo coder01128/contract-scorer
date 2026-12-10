@@ -1,257 +1,251 @@
 import { useMemo } from 'react'
-import { getScoreColor, getScoreLabel } from '../../lib/scoring'
-import { getVendorInitials, getVendorColor, formatDate, ScoreBadge, StatusBadge } from '../../lib/ui-utils'
+import { SCORE_BANDS, ATTENTION_THRESHOLD, getScoreBand } from '../../lib/scoring'
+import { formatDate, shortVendorName, ScoreCell, Verdict, StatusBadge, LoadingState, UploadIcon } from '../../lib/ui-utils'
 
-export default function Dashboard({ contracts, summary, loading, error, onSelectContract, onUpload, onRetry }) {
-  const trends = useMemo(() => {
-    const now = new Date()
-    const d7 = new Date(now - 7 * 24 * 60 * 60 * 1000)
-    const d14 = new Date(now - 14 * 24 * 60 * 60 * 1000)
-    const thisWeek = contracts.filter(c => new Date(c.created_at) >= d7)
-    const lastWeek = contracts.filter(c => { const d = new Date(c.created_at); return d >= d14 && d < d7 })
-    const countChange = lastWeek.length === 0 ? (thisWeek.length > 0 ? 100 : 0)
-      : Math.round((thisWeek.length - lastWeek.length) / lastWeek.length * 100)
-    const scoredThis = thisWeek.filter(c => c.score_deal != null)
-    const scoredLast = lastWeek.filter(c => c.score_deal != null)
-    const avgThis = scoredThis.length > 0 ? scoredThis.reduce((s, c) => s + c.score_deal, 0) / scoredThis.length : null
-    const avgLast = scoredLast.length > 0 ? scoredLast.reduce((s, c) => s + c.score_deal, 0) / scoredLast.length : null
-    const scoreChange = avgLast != null && avgThis != null ? Math.round((avgThis - avgLast) / avgLast * 100) : null
-    const attThis = thisWeek.filter(c => c.score_deal != null && c.score_deal < 40).length
-    const attLast = lastWeek.filter(c => c.score_deal != null && c.score_deal < 40).length
-    return { countChange, scoreChange, attentionChange: attThis - attLast }
+const MARKET_COMPARISON_MIN = 3
+const MAX_STRIP_LABELS = 12
+const LABEL_GAP = 14 // score points a label needs before the next one on the same side
+
+// Decide which side (above/below the strip) each dot's label goes on so labels
+// don't collide. Labels that can't fit are dropped; the dot keeps its tooltip.
+function layoutStrip(scored) {
+  const sorted = [...scored].sort((a, b) => a.score_deal - b.score_deal)
+  const last = { up: -Infinity, down: -Infinity }
+  const showLabels = sorted.length <= MAX_STRIP_LABELS
+  return sorted.map(c => {
+    const s = c.score_deal
+    const gapUp = s - last.up
+    const gapDown = s - last.down
+    let side = gapUp >= gapDown ? 'up' : 'down'
+    const fits = (side === 'up' ? gapUp : gapDown) >= LABEL_GAP
+    if (fits) last[side] = s
+    return { contract: c, side, label: showLabels && fits }
+  })
+}
+
+export default function Dashboard({ contracts, summary, loading, error, onSelectContract, onUpload, onRetry, onViewAll }) {
+  const scored = useMemo(
+    () => contracts.filter(c => c.status === 'scored' && c.score_deal != null),
+    [contracts]
+  )
+
+  const bandCounts = useMemo(() => {
+    const counts = Object.fromEntries(SCORE_BANDS.map(b => [b.key, 0]))
+    scored.forEach(c => { counts[getScoreBand(c.score_deal).key]++ })
+    return counts
+  }, [scored])
+
+  const attention = useMemo(
+    () => scored.filter(c => c.score_deal < ATTENTION_THRESHOLD).sort((a, b) => a.score_deal - b.score_deal),
+    [scored]
+  )
+
+  const unscoredCount = contracts.length - scored.length
+
+  const categories = useMemo(() => {
+    const map = {}
+    contracts.forEach(c => { if (c.service_type) map[c.service_type] = (map[c.service_type] || 0) + 1 })
+    return Object.entries(map).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
   }, [contracts])
 
-  const dateRange = useMemo(() => {
-    if (contracts.length === 0) return null
-    const dates = contracts.map(c => new Date(c.created_at))
-    const min = new Date(Math.min(...dates))
-    const max = new Date(Math.max(...dates))
-    const fmt = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    return `${fmt(min)} – ${fmt(max)}`
-  }, [contracts])
+  const scoredCount = summary?.total_contracts ?? 0
+  const avg = scoredCount > 0 ? summary.avg_score : null
+  const avgBand = getScoreBand(avg)
 
-  const recentContracts = useMemo(() => contracts.slice(0, 5), [contracts])
+  const strip = useMemo(() => layoutStrip(scored), [scored])
 
-  const scoreDist = useMemo(() => {
-    const scored = contracts.filter(c => c.score_deal != null)
-    return {
-      strong: scored.filter(c => c.score_deal >= 70).length,
-      weak: scored.filter(c => c.score_deal >= 30 && c.score_deal < 70).length,
-      walkAway: scored.filter(c => c.score_deal < 30).length,
-      total: scored.length,
-    }
-  }, [contracts])
-
-  if (loading) return <div className="loading-screen" style={{ height: 300 }}><span className="spinner" /></div>
+  if (loading) return <LoadingState />
 
   if (error) {
     return (
       <div className="error-message">
         Failed to load dashboard: {error}
-        <button className="btn btn-outline btn-sm" style={{ marginLeft: 12 }} onClick={onRetry}>Retry</button>
+        <button className="btn btn-secondary btn-sm" onClick={onRetry}>Retry</button>
       </div>
     )
   }
 
-  const scoredCount = summary?.total_contracts ?? 0
+  const recent = contracts.slice(0, 5)
+  const lastUpload = contracts[0]?.created_at
+  const showUnlock = categories.length > 0 && categories[0].count < MARKET_COMPARISON_MIN
 
-  function TrendIndicator({ value, abs }) {
-    if (value == null) return null
-    const isUp = value > 0
-    const isZero = value === 0
-    return (
-      <div className={`trend-indicator ${isUp ? 'trend-up' : isZero ? 'trend-neutral' : 'trend-down'}`}>
-        <span className="trend-arrow">{isUp ? '↑' : isZero ? '→' : '↓'}</span>
-        <span className="trend-value">{Math.abs(value)}{abs ? '' : '%'}</span>
-        <span className="trend-label">vs. previous 7 days</span>
-      </div>
-    )
-  }
+  const meta = [
+    `${scored.length} contract${scored.length === 1 ? '' : 's'} scored`,
+    unscoredCount > 0 && `${unscoredCount} not scored yet`,
+    lastUpload && `last upload ${formatDate(lastUpload)}`,
+  ].filter(Boolean).join(' · ')
+
+  let note
+  if (scored.length === 0) note = 'No scored contracts yet. Upload a vendor contract to get its deal score.'
+  else if (attention.length > 0) note = `${attention.length} of ${scored.length} scored contracts ${attention.length === 1 ? 'is' : 'are'} below ${ATTENTION_THRESHOLD}. Renegotiate or replace ${attention.length === 1 ? 'it' : 'them'}.`
+  else note = `None of your contracts are below ${ATTENTION_THRESHOLD}.`
 
   return (
     <>
-      <div className="dashboard-header">
+      <div className="page-head">
         <div>
-          <h1 className="dashboard-title">Dashboard</h1>
-          <p className="dashboard-subtitle">Contract performance at a glance</p>
+          <h1 className="page-title">Dashboard</h1>
+          <p className="page-meta">{contracts.length === 0 ? 'No contracts uploaded yet' : meta}</p>
         </div>
-        <div className="dashboard-header-right">
-          {dateRange && (
-            <div className="date-range-picker">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                <rect x="2" y="3" width="12" height="11" rx="1.5" />
-                <line x1="2" y1="7" x2="14" y2="7" />
-                <line x1="5" y1="1" x2="5" y2="4" />
-                <line x1="11" y1="1" x2="11" y2="4" />
-              </svg>
-              <span>{dateRange}</span>
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 5l3 3 3-3" /></svg>
-            </div>
-          )}
+        <div className="page-actions">
           <button className="btn btn-primary" onClick={onUpload}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 10v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-3" />
-              <polyline points="5 5 8 2 11 5" />
-              <line x1="8" y1="2" x2="8" y2="10" />
-            </svg>
-            Upload Contract
+            <UploadIcon />
+            Upload contract
           </button>
         </div>
       </div>
 
-      <div className="summary-cards">
-        <div className="summary-card">
-          <div className="summary-card-top">
-            <div className="summary-card-icon summary-card-icon--blue">
-              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M13 2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7l-5-5z" />
-                <path d="M13 2v5h5" /><line x1="8" y1="12" x2="14" y2="12" /><line x1="8" y1="16" x2="14" y2="16" />
-              </svg>
-            </div>
-            <div className="summary-card-label">Contracts Analyzed</div>
+      <section className="dash-top">
+        <div className="panel hero">
+          <div className="hero-label">Portfolio average deal score</div>
+          <div className="hero-score">
+            <span className="hero-num">{avg ?? '—'}</span>
+            <span className="hero-of">/ 100</span>
+            {avgBand && <Verdict score={avg} />}
           </div>
-          <div className="summary-card-value">{scoredCount}</div>
-          <div className="summary-card-sub">{contracts.length} total uploaded</div>
-          <TrendIndicator value={trends.countChange} />
-        </div>
+          <p className="hero-note">{note}</p>
 
-        <div className="summary-card">
-          <div className="summary-card-top">
-            <div className="summary-card-icon summary-card-icon--blue">
-              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="20 11 16 11 13 19 9 3 6 11 2 11" />
-              </svg>
-            </div>
-            <div className="summary-card-label">Average Deal Score</div>
-          </div>
-          <div className="summary-card-value" style={{ color: getScoreColor(summary?.avg_score) }}>
-            {scoredCount > 0 ? summary.avg_score : '—'}
-          </div>
-          {scoredCount > 0 && <div className="summary-card-sub">{getScoreLabel(summary.avg_score)}</div>}
-          <TrendIndicator value={trends.scoreChange} />
-        </div>
-
-        <div className="summary-card">
-          <div className="summary-card-top">
-            <div className="summary-card-icon summary-card-icon--red">
-              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="9" /><line x1="11" y1="7" x2="11" y2="11" /><circle cx="11" cy="15" r="0.5" fill="#fff" />
-              </svg>
-            </div>
-            <div className="summary-card-label">Needs Attention</div>
-          </div>
-          {scoredCount > 0 && summary.worst_contract_vendor ? (
+          {scored.length > 0 && (
             <>
-              <div className="summary-card-value summary-card-value--attention" style={{ color: getScoreColor(summary.worst_score) }}>
-                {summary.worst_contract_vendor}
+              <div className="strip">
+                <div className="strip-bands" aria-hidden="true">
+                  {[...SCORE_BANDS].reverse().map((b, i, arr) => {
+                    const next = arr[i + 1]
+                    const width = (next ? next.min : 100) - b.min
+                    return <div key={b.key} className={`tint-${b.key}`} style={{ width: `${width}%` }} />
+                  })}
+                </div>
+                {avg != null && <div className="strip-avg" style={{ left: `${avg}%` }} aria-hidden="true" />}
+                {strip.map(({ contract: c, side, label }) => {
+                  const band = getScoreBand(c.score_deal)
+                  const edge = c.score_deal < 6 ? ' edge-start' : c.score_deal > 94 ? ' edge-end' : ''
+                  return (
+                    <button
+                      key={c.id}
+                      className={`strip-dot fill-${band.key} ${side}${edge}`}
+                      style={{ left: `${c.score_deal}%` }}
+                      title={`${c.vendor_name} — ${c.score_deal}`}
+                      aria-label={`${c.vendor_name}, score ${c.score_deal}`}
+                      onClick={() => onSelectContract(c)}
+                    >
+                      {label && <span>{shortVendorName(c.vendor_name)}</span>}
+                    </button>
+                  )
+                })}
               </div>
-              <div className="summary-card-sub">Score: {summary.worst_score} — {getScoreLabel(summary.worst_score)}</div>
+              <div className="strip-axis" aria-hidden="true">
+                {[0, ...SCORE_BANDS.map(b => b.min).filter(m => m > 0).sort((a, b) => a - b), 100]
+                  .filter(t => avg == null || Math.abs(t - avg) >= 8)
+                  .map(t => <span key={t} style={{ left: `${t}%` }}>{t}</span>)}
+                {avg != null && <span className="strip-axis-avg" style={{ left: `${avg}%` }}>avg {avg}</span>}
+              </div>
             </>
-          ) : (
-            <div className="summary-card-value" style={{ fontSize: 16, color: 'var(--color-text-muted)' }}>No scored contracts yet</div>
           )}
-          <TrendIndicator value={trends.attentionChange} abs />
+
+          <div className="band-counts">
+            {SCORE_BANDS.map(b => (
+              <div key={b.key}>
+                <b>{bandCounts[b.key]}</b>
+                <span><i className={`fill-${b.key}`} />{b.label} · {b.range}</span>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div className="summary-card summary-card--market">
-          <div className="summary-card-top">
-            <div className="summary-card-icon summary-card-icon--blue">
-              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="12" y="3" width="7" height="7" rx="1" />
-                <rect x="3" y="12" width="7" height="7" rx="1" /><rect x="12" y="12" width="7" height="7" rx="1" />
-              </svg>
-            </div>
-            <div className="summary-card-label">Market Comparison</div>
+        <div className="panel attn">
+          <div className="panel-head">
+            <h2>Needs attention</h2>
+            <span className="panel-head-meta">{attention.length} below {ATTENTION_THRESHOLD}</span>
           </div>
-          <div className="summary-card-market-body">
-            <span>Upload 3+ contracts in the same service category to unlock comparison</span>
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="var(--color-text-muted)" strokeWidth="1.5" strokeLinecap="round"><path d="M7 4l6 6-6 6" /></svg>
-          </div>
-        </div>
-      </div>
-
-      <div className="dashboard-grid">
-        <div className="contracts-section">
-          <div className="contracts-section-header">
-            <h2>Recent Contracts</h2>
-          </div>
-          {recentContracts.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-state-icon">&#128196;</div>
-              <h3>No contracts yet</h3>
-              <p>Upload a vendor contract or run the demo to get started.</p>
+          {attention.length === 0 ? (
+            <div className="empty-state empty-state--compact">
+              <p>{scored.length === 0 ? 'Scored contracts below 40 will show up here.' : 'Nothing to flag. Every scored contract is 40 or above.'}</p>
             </div>
           ) : (
-            <div className="recent-list">
-              {recentContracts.map(c => (
-                <div key={c.id} className="recent-item" onClick={() => onSelectContract(c)}>
-                  <div className="recent-item-left">
-                    <div className="vendor-avatar" style={{ background: getVendorColor(c.vendor_name) }}>
-                      {getVendorInitials(c.vendor_name)}
-                    </div>
-                    <div className="recent-item-info">
-                      <div className="vendor-name">{c.vendor_name || c.file_name}</div>
-                      <div className="recent-item-meta">{c.service_type || '—'}</div>
-                    </div>
-                  </div>
-                  <div className="recent-item-right">
-                    {c.status === 'scored' ? <ScoreBadge score={c.score_deal} /> : <StatusBadge status={c.status} />}
-                    <span className="recent-item-date">{formatDate(c.created_at)}</span>
-                  </div>
-                </div>
+            <ul className="attn-list">
+              {attention.map(c => (
+                <li key={c.id}>
+                  <button className="attn-item" onClick={() => onSelectContract(c)}>
+                    <span className="attn-score">{c.score_deal}</span>
+                    <span className="attn-info">
+                      <b>{c.vendor_name}</b>
+                      <span>{c.service_type || 'Uncategorised'} · {formatDate(c.created_at)}</span>
+                      <span className="attn-go">
+                        {Array.isArray(c.negotiation_points) && c.negotiation_points.length > 0
+                          ? `${c.negotiation_points.length} negotiation point${c.negotiation_points.length === 1 ? '' : 's'} →`
+                          : 'View contract →'}
+                      </span>
+                    </span>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
+          )}
+          {attention.length > 0 && (
+            <div className="panel-foot">Walk away or renegotiate entirely.</div>
           )}
         </div>
+      </section>
 
-        <div className="contracts-section">
-          <div className="contracts-section-header">
-            <h2>Score Distribution</h2>
-          </div>
-          {scoreDist.total === 0 ? (
-            <div className="empty-state" style={{ padding: '40px 20px' }}>
-              <p style={{ color: 'var(--color-text-muted)' }}>No scored contracts yet</p>
-            </div>
-          ) : (
-            <div className="score-dist-wrap">
-              <div className="score-dist-bar">
-                {scoreDist.strong > 0 && (
-                  <div className="score-dist-segment score-dist-strong" style={{ flex: scoreDist.strong }}>
-                    <span>{scoreDist.strong}</span>
-                  </div>
-                )}
-                {scoreDist.weak > 0 && (
-                  <div className="score-dist-segment score-dist-weak" style={{ flex: scoreDist.weak }}>
-                    <span>{scoreDist.weak}</span>
-                  </div>
-                )}
-                {scoreDist.walkAway > 0 && (
-                  <div className="score-dist-segment score-dist-walkaway" style={{ flex: scoreDist.walkAway }}>
-                    <span>{scoreDist.walkAway}</span>
-                  </div>
-                )}
-              </div>
-              <div className="score-dist-legend">
-                <div className="score-dist-legend-item">
-                  <span className="score-dist-dot" style={{ background: 'var(--color-score-strong)' }} />
-                  <span>Strong (70+)</span>
-                  <strong>{scoreDist.strong}</strong>
-                </div>
-                <div className="score-dist-legend-item">
-                  <span className="score-dist-dot" style={{ background: 'var(--color-score-weak)' }} />
-                  <span>Weak (30–69)</span>
-                  <strong>{scoreDist.weak}</strong>
-                </div>
-                <div className="score-dist-legend-item">
-                  <span className="score-dist-dot" style={{ background: 'var(--color-score-bad)' }} />
-                  <span>Walk Away (&lt;30)</span>
-                  <strong>{scoreDist.walkAway}</strong>
-                </div>
-              </div>
-            </div>
-          )}
+      <section className="panel">
+        <div className="panel-head panel-head--ruled">
+          <h2>Recent contracts</h2>
+          {contracts.length > 0 && <button className="link" onClick={onViewAll}>View all →</button>}
         </div>
-      </div>
+        {recent.length === 0 ? (
+          <div className="empty-state">
+            <h3>No contracts yet</h3>
+            <p>Upload a vendor contract, or run the demo from the upload dialog to process sample contracts.</p>
+            <button className="btn btn-primary" onClick={onUpload}><UploadIcon />Upload contract</button>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Vendor</th>
+                  <th>Category</th>
+                  <th>Score</th>
+                  <th>Verdict</th>
+                  <th className="r">Uploaded</th>
+                  <th className="chev" aria-hidden="true"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map(c => (
+                  <tr key={c.id} className="clickable" onClick={() => onSelectContract(c)}>
+                    <td className="cell-strong">{c.vendor_name || c.file_name}</td>
+                    <td className="text-2">{c.service_type || '—'}</td>
+                    {c.status === 'scored' ? (
+                      <>
+                        <td><ScoreCell score={c.score_deal} /></td>
+                        <td><Verdict score={c.score_deal} /></td>
+                      </>
+                    ) : (
+                      <td colSpan={2}><StatusBadge status={c.status} /></td>
+                    )}
+                    <td className="r text-2">{formatDate(c.created_at)}</td>
+                    <td className="chev" aria-hidden="true">›</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {showUnlock && (
+          <div className="unlock">
+            <span><b>Market comparison</b> unlocks at {MARKET_COMPARISON_MIN} contracts in one category.</span>
+            {categories.slice(0, 4).map(cat => (
+              <span key={cat.name}>
+                {cat.name}
+                <span className="pip" aria-label={`${cat.count} of ${MARKET_COMPARISON_MIN}`}>
+                  {Array.from({ length: MARKET_COMPARISON_MIN }, (_, i) => <i key={i} className={i < cat.count ? 'on' : ''} />)}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
+      </section>
     </>
   )
 }

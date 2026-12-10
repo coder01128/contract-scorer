@@ -1,6 +1,12 @@
 import { useMemo } from 'react'
-import { getScoreColor, getScoreLabel } from '../../lib/scoring'
-import { getVendorInitials, getVendorColor, formatCurrency, formatDate } from '../../lib/ui-utils'
+import { getScoreBand } from '../../lib/scoring'
+import { formatCurrency, formatDate, Verdict, LoadingState } from '../../lib/ui-utils'
+
+const SUBSCORES = [
+  { field: 'score_pricing', label: 'Pricing', weight: 40 },
+  { field: 'score_terms', label: 'Terms', weight: 30 },
+  { field: 'score_flexibility', label: 'Flexibility', weight: 30 },
+]
 
 export default function ReportsPage({ contracts, loading }) {
   const scored = useMemo(() =>
@@ -8,100 +14,78 @@ export default function ReportsPage({ contracts, loading }) {
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
   , [contracts])
 
-  if (loading) return <div className="loading-screen" style={{ height: 300 }}><span className="spinner" /></div>
-
-  function handlePrint() {
-    window.print()
-  }
+  if (loading) return <LoadingState />
 
   return (
     <>
-      <div className="dashboard-header">
+      <div className="page-head">
         <div>
-          <h1 className="dashboard-title">Reports</h1>
-          <p className="dashboard-subtitle">{scored.length} scored contract{scored.length !== 1 ? 's' : ''}</p>
+          <h1 className="page-title">Reports</h1>
+          <p className="page-meta">One summary per scored contract · {scored.length} total</p>
         </div>
         {scored.length > 0 && (
-          <button className="btn btn-primary" onClick={handlePrint}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="4 6 4 1 12 1 12 6" />
-              <rect x="2" y="6" width="12" height="6" rx="1" />
-              <rect x="4" y="10" width="8" height="5" rx="0.5" />
-            </svg>
-            Print Report
-          </button>
+          <div className="page-actions">
+            <button className="btn btn-secondary" onClick={() => window.print()}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 6V1.5h8V6" /><rect x="2" y="6" width="12" height="6" rx="1" /><path d="M4 10h8v4.5H4z" />
+              </svg>
+              Print report
+            </button>
+          </div>
         )}
       </div>
 
       {scored.length === 0 ? (
-        <div className="contracts-section">
+        <section className="panel">
           <div className="empty-state">
-            <div className="empty-state-icon">&#128203;</div>
-            <h3>No reports available</h3>
-            <p>Score contracts to generate reports.</p>
+            <h3>No reports yet</h3>
+            <p>A report is generated for every contract once it has been scored.</p>
           </div>
-        </div>
+        </section>
       ) : (
         <div className="report-list">
           {scored.map(c => {
             const points = Array.isArray(c.negotiation_points) ? c.negotiation_points.slice(0, 3) : []
             return (
-              <div key={c.id} className="report-card">
-                <div className="report-card-header">
-                  <div className="report-card-vendor">
-                    <div className="vendor-avatar" style={{ background: getVendorColor(c.vendor_name) }}>
-                      {getVendorInitials(c.vendor_name)}
-                    </div>
-                    <div>
-                      <h3>{c.vendor_name}</h3>
-                      <span className="report-card-meta">{c.service_type} &middot; {formatDate(c.created_at)}</span>
-                    </div>
+              <article key={c.id} className="panel report">
+                <div className="report-head">
+                  <div>
+                    <h2>{c.vendor_name}</h2>
+                    <p>{[c.service_type, formatDate(c.created_at)].filter(Boolean).join(' · ')}</p>
                   </div>
-                  <div className="report-card-score" style={{ color: getScoreColor(c.score_deal) }}>
-                    <span className="report-card-score-num">{c.score_deal}</span>
-                    <span className="report-card-score-label">{getScoreLabel(c.score_deal)}</span>
+                  <div className="report-score">
+                    <div className="report-score-num">{c.score_deal}</div>
+                    <Verdict score={c.score_deal} />
                   </div>
                 </div>
 
-                <div className="report-card-scores">
-                  <div className="report-score-item">
-                    <span className="report-score-label">Pricing (40%)</span>
-                    <div className="report-score-bar-track">
-                      <div className="report-score-bar-fill" style={{ width: `${c.score_pricing}%`, background: getScoreColor(c.score_pricing) }} />
-                    </div>
-                    <span className="report-score-val">{c.score_pricing}</span>
-                  </div>
-                  <div className="report-score-item">
-                    <span className="report-score-label">Terms (30%)</span>
-                    <div className="report-score-bar-track">
-                      <div className="report-score-bar-fill" style={{ width: `${c.score_terms}%`, background: getScoreColor(c.score_terms) }} />
-                    </div>
-                    <span className="report-score-val">{c.score_terms}</span>
-                  </div>
-                  <div className="report-score-item">
-                    <span className="report-score-label">Flexibility (30%)</span>
-                    <div className="report-score-bar-track">
-                      <div className="report-score-bar-fill" style={{ width: `${c.score_flexibility}%`, background: getScoreColor(c.score_flexibility) }} />
-                    </div>
-                    <span className="report-score-val">{c.score_flexibility}</span>
-                  </div>
+                <div className="report-scores">
+                  {SUBSCORES.map(s => {
+                    const score = c[s.field]
+                    const band = getScoreBand(score)
+                    return (
+                      <div key={s.field} className="report-score-row">
+                        <div className="breakdown-label"><b>{s.label} · {score ?? '—'}</b><span>{s.weight}%</span></div>
+                        <div className="bar-track"><i className={band ? `fill-${band.key}` : ''} style={{ width: `${score ?? 0}%` }} /></div>
+                      </div>
+                    )
+                  })}
                 </div>
 
-                <div className="report-card-details">
-                  <span>Monthly: {formatCurrency(c.monthly_cost)}</span>
-                  <span>Term: {c.term_months != null ? `${c.term_months} mo` : '—'}</span>
-                  <span>Auto-Renew: {c.auto_renewal === true ? 'Yes' : c.auto_renewal === false ? 'No' : '—'}</span>
+                <div className="report-facts">
+                  <span>Monthly cost <b>{formatCurrency(c.monthly_cost)}</b></span>
+                  <span>Term <b>{c.term_months != null ? `${c.term_months} months` : '—'}</b></span>
+                  <span>Auto-renewal <b>{c.auto_renewal === true ? 'Yes' : c.auto_renewal === false ? 'No' : '—'}</b></span>
+                  <span>Cancellation notice <b>{c.cancellation_notice_days != null ? `${c.cancellation_notice_days} days` : '—'}</b></span>
                 </div>
 
                 {points.length > 0 && (
-                  <div className="report-card-points">
-                    <h4>Top Negotiation Points</h4>
-                    <ol>
-                      {points.map((p, i) => <li key={i}>{p}</li>)}
-                    </ol>
+                  <div className="report-points">
+                    <h3>Top negotiation points</h3>
+                    <ol>{points.map((p, i) => <li key={i}>{p}</li>)}</ol>
                   </div>
                 )}
-              </div>
+              </article>
             )
           })}
         </div>

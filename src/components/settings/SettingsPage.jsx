@@ -1,100 +1,74 @@
-export default function SettingsPage({ dealershipName }) {
+import { SCORE_BANDS, ATTENTION_THRESHOLD } from '../../lib/scoring'
+
+const WEIGHTS = [
+  { label: 'Pricing', pct: 40 },
+  { label: 'Terms', pct: 30 },
+  { label: 'Flexibility', pct: 30 },
+]
+
+const ROLE_LABELS = { owner: 'Owner', admin: 'Admin', member: 'Member' }
+
+export default function SettingsPage({ dealershipName, userEmail, role }) {
   return (
-    <>
-      <div className="dashboard-header">
+    <div className="settings">
+      <div className="page-head">
         <div>
-          <h1 className="dashboard-title">Settings</h1>
-          <p className="dashboard-subtitle">Manage your dealership profile and preferences</p>
+          <h1 className="page-title">Settings</h1>
+          <p className="page-meta">Your account and how contracts are scored</p>
         </div>
       </div>
 
-      <div className="settings-section">
-        <h2 className="settings-section-title">Dealership Profile</h2>
-        <div className="settings-card">
-          <div className="settings-profile-row">
-            <div className="settings-logo-placeholder">
-              <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="4" y="4" width="24" height="24" rx="4" />
-                <circle cx="12" cy="13" r="3" />
-                <path d="M28 24l-6-6-14 14" />
-              </svg>
-              <span>Logo</span>
-            </div>
-            <div className="settings-fields">
-              <div className="settings-field">
-                <label>Dealership Name</label>
-                <input type="text" value={dealershipName || 'Not configured'} readOnly className="settings-input" />
-              </div>
-              <div className="settings-field">
-                <label>Industry</label>
-                <input type="text" value="Automotive Dealership" readOnly className="settings-input" />
-              </div>
-            </div>
+      <section className="panel">
+        <div className="panel-head"><h2>Account</h2></div>
+        <div className="panel-body settings-grid">
+          <div>
+            <label htmlFor="set-dealership">Dealership</label>
+            <input id="set-dealership" className="field-input" value={dealershipName || 'Not linked to a dealership'} readOnly />
+          </div>
+          <div>
+            <label htmlFor="set-email">Signed in as</label>
+            <input id="set-email" className="field-input" value={userEmail || ''} readOnly />
+          </div>
+          <div>
+            <label htmlFor="set-role">Role</label>
+            <input id="set-role" className="field-input" value={ROLE_LABELS[role] || '—'} readOnly />
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="settings-section">
-        <h2 className="settings-section-title">Scoring Weights</h2>
-        <p className="settings-section-desc">How the Deal Score is calculated from sub-scores.</p>
-        <div className="settings-card">
-          <div className="settings-weight">
-            <div className="settings-weight-header">
-              <span className="settings-weight-name">Pricing</span>
-              <span className="settings-weight-pct">40%</span>
-            </div>
-            <div className="settings-weight-track">
-              <div className="settings-weight-fill" style={{ width: '40%', background: '#3b82f6' }} />
-            </div>
-          </div>
-          <div className="settings-weight">
-            <div className="settings-weight-header">
-              <span className="settings-weight-name">Terms</span>
-              <span className="settings-weight-pct">30%</span>
-            </div>
-            <div className="settings-weight-track">
-              <div className="settings-weight-fill" style={{ width: '30%', background: '#10b981' }} />
-            </div>
-          </div>
-          <div className="settings-weight">
-            <div className="settings-weight-header">
-              <span className="settings-weight-name">Flexibility</span>
-              <span className="settings-weight-pct">30%</span>
-            </div>
-            <div className="settings-weight-track">
-              <div className="settings-weight-fill" style={{ width: '30%', background: '#f59e0b' }} />
-            </div>
-          </div>
-          <p className="settings-weight-note">Weights are fixed. Contact support to customize.</p>
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Scoring weights</h2>
+          <span className="panel-head-meta">Deal score = weighted average of three sub-scores</span>
         </div>
-      </div>
+        <div className="panel-body">
+          {WEIGHTS.map(w => (
+            <div key={w.label} className="weight-row">
+              <b>{w.label}</b>
+              <span className="bar-track"><i style={{ width: `${w.pct}%` }} /></span>
+              <span>{w.pct}%</span>
+            </div>
+          ))}
+          <p className="settings-note">Weights are fixed for all dealerships.</p>
+        </div>
+      </section>
 
-      <div className="settings-section">
-        <h2 className="settings-section-title">Team Members</h2>
-        <div className="settings-card">
-          <table className="settings-team-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>
-                  <div className="settings-team-user">
-                    <div className="vendor-avatar" style={{ background: '#3b82f6', width: 32, height: 32, fontSize: 13 }}>JD</div>
-                    <span>John Doe</span>
-                  </div>
-                </td>
-                <td>john@dealership.com</td>
-                <td><span className="settings-role-badge">Admin</span></td>
-              </tr>
-            </tbody>
-          </table>
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Verdict bands</h2>
+          <span className="panel-head-meta">Contracts under {ATTENTION_THRESHOLD} are flagged as needing attention</span>
         </div>
-      </div>
-    </>
+        <div className="panel-body">
+          <ul className="band-list">
+            {SCORE_BANDS.map(b => (
+              <li key={b.key} className={`tint-${b.key}`}>
+                <b className={`tone-${b.key}`}>{b.label}</b>
+                <span>{b.range}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    </div>
   )
 }

@@ -25,6 +25,7 @@ function App() {
   const [dealership, setDealership] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [vendorFilter, setVendorFilter] = useState('')
+  const [searchFocusKey, setSearchFocusKey] = useState(0)
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
@@ -62,11 +63,11 @@ function App() {
     if (!session) return
     supabase
       .from('dealership_users')
-      .select('dealership_id, dealerships(name)')
+      .select('dealership_id, role, dealerships(name)')
       .eq('user_id', session.user.id)
       .single()
       .then(({ data }) => {
-        if (data) setDealership({ id: data.dealership_id, name: data.dealerships.name })
+        if (data) setDealership({ id: data.dealership_id, name: data.dealerships?.name, role: data.role })
       })
 
     try {
@@ -121,6 +122,15 @@ function App() {
     setRefreshKey(k => k + 1)
   }, [])
 
+  const handleSearch = useCallback(() => {
+    handleNavigate('contracts')
+    setSearchFocusKey(k => k + 1)
+  }, [handleNavigate])
+
+  const handleSignOut = useCallback(() => {
+    supabase.auth.signOut()
+  }, [])
+
   const handleSelectVendor = useCallback((vendorName) => {
     setVendorFilter(vendorName)
     setCurrentPage('contracts')
@@ -141,7 +151,7 @@ function App() {
           <div className="error-message">
             Missing environment variables. Create a <code>.env.local</code> file with:
           </div>
-          <pre style={{ background: '#f1f5f9', padding: 16, borderRadius: 8, fontSize: 13, lineHeight: 1.8, overflow: 'auto' }}>
+          <pre>
 {`VITE_SUPABASE_URL=your_url
 VITE_SUPABASE_ANON_KEY=your_key
 VITE_ANTHROPIC_API_KEY=your_key
@@ -169,6 +179,7 @@ VITE_DEMO_PASSWORD=your_demo_password`}
             onSelectContract={handleSelectContract}
             onUpload={() => setShowUpload(true)}
             onRetry={loadData}
+            onViewAll={() => handleNavigate('contracts')}
           />
         )
       case 'contracts':
@@ -180,6 +191,7 @@ VITE_DEMO_PASSWORD=your_demo_password`}
             onUpload={() => setShowUpload(true)}
             initialVendorFilter={vendorFilter}
             onClearVendorFilter={() => setVendorFilter('')}
+            focusSearchKey={searchFocusKey}
           />
         )
       case 'analytics':
@@ -189,7 +201,7 @@ VITE_DEMO_PASSWORD=your_demo_password`}
       case 'reports':
         return <ReportsPage contracts={contracts} loading={dataLoading} />
       case 'settings':
-        return <SettingsPage dealershipName={dealership?.name} />
+        return <SettingsPage dealershipName={dealership?.name} userEmail={session.user.email} role={dealership?.role} />
       default:
         return (
           <Dashboard
@@ -200,6 +212,7 @@ VITE_DEMO_PASSWORD=your_demo_password`}
             onSelectContract={handleSelectContract}
             onUpload={() => setShowUpload(true)}
             onRetry={loadData}
+            onViewAll={() => handleNavigate('contracts')}
           />
         )
     }
@@ -211,6 +224,9 @@ VITE_DEMO_PASSWORD=your_demo_password`}
         currentPage={currentPage}
         onNavigate={handleNavigate}
         dealershipName={dealership?.name}
+        userEmail={session.user.email}
+        onSearch={handleSearch}
+        onSignOut={handleSignOut}
         mobileMenuOpen={mobileMenuOpen}
         onCloseMobileMenu={() => setMobileMenuOpen(false)}
       />

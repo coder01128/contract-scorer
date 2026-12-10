@@ -130,18 +130,30 @@ export function generateNegotiationPoints(data) {
   return points
 }
 
+// Verdict bands from SPEC.md. Single source of truth: every label, colour,
+// filter and chart in the app derives from this list. Highest band first.
+// Colours are text-safe (>= 4.5:1 on white).
+export const SCORE_BANDS = [
+  { key: 'strong', label: 'Strong', min: 80, range: '80+', color: '#15803D' },
+  { key: 'acceptable', label: 'Acceptable', min: 60, range: '60–79', color: '#A16207' },
+  { key: 'weak', label: 'Weak', min: 40, range: '40–59', color: '#C2410C' },
+  { key: 'bad', label: 'Walk away', min: 0, range: 'under 40', color: '#B91C1C' },
+]
+
+// Contracts below this score are flagged as needing attention (the "Walk away" band).
+export const ATTENTION_THRESHOLD = 40
+
+const NO_SCORE_COLOR = '#475467'
+
+export function getScoreBand(score) {
+  if (score == null) return null
+  return SCORE_BANDS.find(b => score >= b.min) || SCORE_BANDS[SCORE_BANDS.length - 1]
+}
+
 export function getScoreColor(score) {
-  if (score == null) return '#94a3b8'
-  if (score >= 80) return '#16a34a'
-  if (score >= 60) return '#ca8a04'
-  if (score >= 40) return '#ea580c'
-  return '#dc2626'
+  return getScoreBand(score)?.color ?? NO_SCORE_COLOR
 }
 
 export function getScoreLabel(score) {
-  if (score == null) return 'N/A'
-  if (score >= 80) return 'Strong'
-  if (score >= 60) return 'Acceptable'
-  if (score >= 40) return 'Weak'
-  return 'Walk Away'
+  return getScoreBand(score)?.label ?? 'N/A'
 }

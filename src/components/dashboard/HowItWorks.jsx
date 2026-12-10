@@ -2,27 +2,27 @@ import { Fragment } from 'react'
 
 const PIPELINE = [
   { label: 'Upload PDF' },
-  { label: 'Render Pages' },
-  { label: 'AI Extraction' },
-  { label: 'Scoring Engine' },
-  { label: 'Deal Score' },
+  { label: 'Render pages' },
+  { label: 'AI extraction' },
+  { label: 'Scoring' },
+  { label: 'Deal score' },
 ]
 
 const PHASES = [
   {
-    title: 'Upload & Render',
+    title: 'Upload and render',
     desc: 'Drop any vendor contract PDF. Each page is rendered to a high-resolution image for AI analysis.',
   },
   {
-    title: 'AI Extraction',
+    title: 'AI extraction',
     desc: 'Claude vision reads every page and extracts key terms — pricing, duration, renewal clauses, fees, and data rights.',
   },
   {
-    title: 'Scoring Engine',
+    title: 'Scoring engine',
     desc: 'A weighted algorithm scores pricing against service benchmarks, terms against industry norms, and flexibility on cancellation and data ownership.',
   },
   {
-    title: 'Results & Negotiation',
+    title: 'Results and negotiation',
     desc: 'Get a 0–100 Deal Score with Pricing, Terms, and Flexibility breakdowns — plus AI-generated negotiation talking points.',
   },
 ]
@@ -40,10 +40,10 @@ export default function HowItWorks({ onTryIt, onClose }) {
   return (
     <div className="hiw-overlay" onClick={handleDismiss}>
       <div className="hiw-modal" onClick={e => e.stopPropagation()}>
-        <button className="hiw-close" onClick={handleDismiss}>&times;</button>
+        <button className="hiw-close" onClick={handleDismiss} aria-label="Close">&times;</button>
 
         <div className="hiw-header">
-          <h2>How Contract Scorer Works</h2>
+          <h2>How Contract Scorer works</h2>
           <p>AI-powered vendor contract analysis for dealerships</p>
         </div>
 
@@ -56,8 +56,8 @@ export default function HowItWorks({ onTryIt, onClose }) {
               </div>
               {i < PIPELINE.length - 1 && (
                 <div className="hiw-arrow">
-                  <svg width="24" height="14" viewBox="0 0 24 14" fill="none">
-                    <path d="M0 7h20m0 0l-5-5m5 5l-5 5" stroke="var(--color-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 3l5 5-5 5" />
                   </svg>
                 </div>
               )}
@@ -79,7 +79,7 @@ export default function HowItWorks({ onTryIt, onClose }) {
 
         <div className="hiw-cta">
           <button className="btn btn-primary btn-lg" onClick={handleTryIt}>
-            Try It Now
+            Try it now
           </button>
           <p className="hiw-cta-sub">Process sample contracts or upload your own</p>
         </div>

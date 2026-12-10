@@ -53,36 +53,36 @@ export default function LoginPage() {
       <div className="login-card">
         <div className="login-header">
           <h1>Contract Scorer</h1>
-          <p>AI-powered contract analysis for dealerships</p>
+          <p>Vendor contract analysis for dealerships</p>
         </div>
 
         <button
-          className="btn btn-primary btn-full btn-lg demo-login-btn"
+          className="btn btn-primary btn-full btn-lg"
           onClick={handleDemoLogin}
           disabled={demoLoading || loading}
         >
           {demoLoading ? (
-            <><span className="spinner" /> Signing in...</>
+            <><span className="spinner" /> Signing in…</>
           ) : (
-            'View Demo'
+            'View demo'
           )}
         </button>
-        <p className="demo-login-sub">Instant access with sample data</p>
+        <p className="demo-login-sub">Instant access to a sample dealership</p>
 
         <div className="login-divider">
           <span>or sign in with your account</span>
         </div>
 
         {signupDone ? (
-          <div style={{ textAlign: 'center' }}>
-            <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
+          <div className="signup-done">
+            <p>
               Check your email to confirm your account, then sign in.
             </p>
             <button
-              className="btn btn-outline btn-full"
+              className="btn btn-secondary btn-full"
               onClick={() => { setIsSignup(false); setSignupDone(false) }}
             >
-              Back to Sign In
+              Back to sign in
             </button>
           </div>
         ) : (
@@ -111,11 +111,11 @@ export default function LoginPage() {
                   minLength={6}
                 />
               </div>
-              <button type="submit" className="btn btn-outline btn-full" disabled={loading || demoLoading}>
+              <button type="submit" className="btn btn-secondary btn-full" disabled={loading || demoLoading}>
                 {loading ? (
-                  <><span className="spinner" /> {isSignup ? 'Creating account...' : 'Signing in...'}</>
+                  <><span className="spinner" /> {isSignup ? 'Creating account…' : 'Signing in…'}</>
                 ) : (
-                  isSignup ? 'Sign Up' : 'Sign In'
+                  isSignup ? 'Sign up' : 'Sign in'
                 )}
               </button>
             </form>
@@ -125,7 +125,7 @@ export default function LoginPage() {
                 className="btn-link"
                 onClick={() => { setIsSignup(!isSignup); setError(null) }}
               >
-                {isSignup ? 'Sign In' : 'Sign Up'}
+                {isSignup ? 'Sign in' : 'Sign up'}
               </button>
             </p>
           </>
